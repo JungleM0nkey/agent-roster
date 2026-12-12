@@ -6,7 +6,7 @@ agent who it is, what to call you, and which other agents are running, what they
 them with `hc send`.
 
 - Claude Code: loaded from `CLAUDE_CODE_PLUGIN_DIRS` in `~/.claude/settings.json`.
-- Codex: `node install.mjs` adds the hooks to `~/.codex/hooks.json` (`--uninstall` removes them); approve them in `/hooks`.
+- Codex: `node install.mjs` adds the hooks (Codex strips `HC_TERMINAL_ID`, so its hook command passes its parent pids and the hook finds its terminal from them) to `~/.codex/hooks.json` (`--uninstall` removes them); approve them in `/hooks`.
 - What agents call you: set `AGENT_ROSTER_USER` (for Claude Code, in the `env` block of `~/.claude/settings.json`); for Codex, `node install.mjs --user <name>`. Unset: "the user".
 - State: hc labels `roster.name`, `roster.role`, `roster.session` on each agent's terminal.
 - Tests: `node --test`. Design and plan: `docs/superpowers/`.

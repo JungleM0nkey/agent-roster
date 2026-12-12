@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  POOL, pickName, cleanRole, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail,
+  POOL, pickName, cleanRole, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail, terminalFromAncestors,
 } from "./lib.mjs";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -119,4 +119,15 @@ test("formatRoster names the user as configured, else 'the user'", () => {
   assert.match(formatRoster(self, [], "m0nkey"), /The user is m0nkey\./);
   assert.match(formatRoster(self, []), /The user is the user\./);
   assert.match(formatRoster(self, [], "a<b>\nc"), /The user is ab c\./);
+});
+
+test("terminalFromAncestors finds the terminal whose shell or program is the nearest ancestor", () => {
+  const terminals = [
+    { address: "t9", pid: 100, foregroundPid: 101 },
+    { address: "t1x", pid: 200, foregroundPid: 201 },
+  ];
+  assert.equal(terminalFromAncestors([555, 201, 200, 9], terminals), "t1x");
+  assert.equal(terminalFromAncestors([555, 200], terminals), "t1x");
+  assert.equal(terminalFromAncestors([555, 9], terminals), null);
+  assert.equal(terminalFromAncestors([], terminals), null);
 });

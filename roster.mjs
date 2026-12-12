@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { pickName, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail } from "./lib.mjs";
+import { pickName, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail, terminalFromAncestors } from "./lib.mjs";
 
 const SELF_APP = { claude: "Claude Code", codex: "Codex" };
 
@@ -57,19 +57,26 @@ async function main() {
   const agent = flag > 0 ? process.argv[flag + 1] : "claude";
   const userFlag = process.argv.indexOf("--user");
   const user = userFlag > 0 ? process.argv[userFlag + 1] : process.env.AGENT_ROSTER_USER;
-  const terminal = process.env.HC_TERMINAL_ID;
-  if (!terminal || !event) return;
+  // Codex strips HC_TERMINAL_ID; its hook command passes the pids above it in ROSTER_PIDS instead.
+  const ancestors = (process.env.ROSTER_PIDS ?? "").split(",").map(Number).filter(Boolean);
+  if (!event || (!process.env.HC_TERMINAL_ID && !ancestors.length)) return;
   const input = { ...JSON.parse(await stdin()), event };
 
-  const [me, ls] = await Promise.all([json("hc", ["get", terminal, "--json"]), json("hc", ["ls", "--json"])]);
-  if (!me || !ls) return;
+  const ls = await json("hc", ["ls", "--json"]);
+  if (!ls) return;
+  const agents = (ls.terminals ?? []).filter((t) => t.state === "live" && appName(t.agent));
+  const details = new Map(await Promise.all(agents.map(async (t) => [t.address, await json("hc", ["get", t.address, "--json"])])));
+  const terminal = process.env.HC_TERMINAL_ID ?? terminalFromAncestors(ancestors,
+    [...details].map(([address, d]) => ({ address, pid: d?.pid, foregroundPid: d?.foreground?.pid })));
+  if (!terminal) return;
+  const me = details.get(terminal) ?? (await json("hc", ["get", terminal, "--json"]));
+  if (!me) return;
   const labels = me.labels ?? {};
-  const live = (ls.terminals ?? []).filter((t) => t.state === "live" && appName(t.agent) && t.address !== terminal);
-  const others = await Promise.all(live.map(async (t) => {
-    const l = (await json("hc", ["get", t.address, "--json"]))?.labels ?? {};
+  const others = agents.filter((t) => t.address !== terminal).map((t) => {
+    const l = details.get(t.address)?.labels ?? {};
     return { name: l["roster.name"] ?? "unnamed", address: t.address, app: appName(t.agent), status: t.status ?? "unknown",
       role: l["roster.role"] ?? fallbackRole(t.cwd ?? "", null) };
-  }));
+  });
 
   // Keep the name unless a lower address already holds it (two agents that started together).
   const clash = (n) => others.some((o) => o.name === n && addressNumber(o.address) < addressNumber(terminal));

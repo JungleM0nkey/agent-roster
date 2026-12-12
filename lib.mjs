@@ -74,6 +74,16 @@ export function appName(agent) {
   return APPS[agent] ?? null;
 }
 
+/** The terminal whose shell or program is the nearest of `ancestors` (pids, nearest first), or null.
+ *  For agents like Codex that strip HC_TERMINAL_ID from what they run. */
+export function terminalFromAncestors(ancestors, terminals) {
+  for (const pid of ancestors) {
+    const hit = terminals.find((t) => t.pid === pid || t.foregroundPid === pid);
+    if (hit) return hit.address;
+  }
+  return null;
+}
+
 /** Whether this hook call may set the terminal's labels, and whether it claims the terminal for its session.
  *  The last session to start or take a prompt owns the terminal: that covers /clear (a new session id) and takes it
  *  back from a nested `claude -p`/`codex exec` on the real agent's next prompt. A Stop only counts from the owner. */
