@@ -1,0 +1,5 @@
+{
+  "name": "agent-roster",
+  "owner": { "name": "JungleM0nkey" },
+  "plugins": [{ "name": "agent-roster", "source": "./" }]
+}

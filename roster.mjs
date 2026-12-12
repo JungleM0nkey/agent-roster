@@ -1,0 +1,96 @@
+// Agent roster hook, run by Claude Code and Codex: `node roster.mjs <SessionStart|UserPromptSubmit|Stop> [--agent claude|codex]`,
+// with the hook's JSON on stdin. Names this terminal's agent, keeps its role current, titles its herdr-app pane, and
+// (on SessionStart and UserPromptSubmit) prints who else is running as added context. Any failure: no output, exit 0.
+
+import { execFile } from "node:child_process";
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { pickName, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail } from "./lib.mjs";
+
+const SELF_APP = { claude: "Claude Code", codex: "Codex" };
+
+function run(cmd, args) {
+  return new Promise((resolve) =>
+    execFile(cmd, args, { timeout: 2000, windowsHide: true, maxBuffer: 8 << 20 }, (err, stdout) => resolve(err ? null : stdout)));
+}
+
+async function json(cmd, args) {
+  const out = await run(cmd, args);
+  try { return out ? JSON.parse(out) : null; } catch { return null; }
+}
+
+async function stdin() {
+  let text = "";
+  for await (const chunk of process.stdin) text += chunk;
+  return text;
+}
+
+const addressNumber = (a) => Number(String(a).replace(/\D/g, "")) || 0;
+
+const TAIL_BYTES = 4 << 20; // titles recur through a transcript; the end holds the latest one
+
+async function role(agent, input, cwd, existing) {
+  let title = null;
+  if (agent === "codex" && input.session_id) {
+    const home = process.env.CODEX_HOME || join(homedir(), ".codex");
+    title = codexTitle(await readFile(join(home, "session_index.jsonl"), "utf8").catch(() => ""), input.session_id);
+  } else if (input.transcript_path) {
+    title = claudeTitle(readTail(input.transcript_path, TAIL_BYTES));
+  }
+  if (title || existing) return chooseRole(title, existing, "");
+  return chooseRole(null, null, fallbackRole(cwd, (await run("git", ["-C", cwd, "branch", "--show-current"]))?.trim() || null));
+}
+
+async function renamePane(terminal, title) {
+  const app = await json("herdr-app", ["ls"]);
+  for (const space of app?.spaces ?? [])
+    for (const tab of space.tabs ?? [])
+      for (const t of tab.terminals ?? [])
+        if (t.terminal === terminal && t.pane) // ls has no pane name to compare with; a repeat rename is harmless
+          await run("herdr-app", ["do", "pane.rename", "--pane", t.pane, "--name", title]);
+}
+
+async function main() {
+  const event = process.argv[2];
+  const flag = process.argv.indexOf("--agent");
+  const agent = flag > 0 ? process.argv[flag + 1] : "claude";
+  const userFlag = process.argv.indexOf("--user");
+  const user = userFlag > 0 ? process.argv[userFlag + 1] : process.env.AGENT_ROSTER_USER;
+  const terminal = process.env.HC_TERMINAL_ID;
+  if (!terminal || !event) return;
+  const input = { ...JSON.parse(await stdin()), event };
+
+  const [me, ls] = await Promise.all([json("hc", ["get", terminal, "--json"]), json("hc", ["ls", "--json"])]);
+  if (!me || !ls) return;
+  const labels = me.labels ?? {};
+  const live = (ls.terminals ?? []).filter((t) => t.state === "live" && appName(t.agent) && t.address !== terminal);
+  const others = await Promise.all(live.map(async (t) => {
+    const l = (await json("hc", ["get", t.address, "--json"]))?.labels ?? {};
+    return { name: l["roster.name"] ?? "unnamed", address: t.address, app: appName(t.agent), status: t.status ?? "unknown",
+      role: l["roster.role"] ?? fallbackRole(t.cwd ?? "", null) };
+  }));
+
+  // Keep the name unless a lower address already holds it (two agents that started together).
+  const clash = (n) => others.some((o) => o.name === n && addressNumber(o.address) < addressNumber(terminal));
+  let name = labels["roster.name"];
+  if (!name || clash(name)) name = pickName(terminal, new Set(others.map((o) => o.name)));
+
+  const cwd = input.cwd || me.cwd || process.cwd();
+  const { write, claim } = shouldWrite(input, labels["roster.session"] ?? null);
+  const self = { name, address: terminal, app: SELF_APP[agent] ?? agent, role: labels["roster.role"] ?? fallbackRole(cwd, null) };
+
+  if (write) {
+    self.role = await role(agent, input, cwd, labels["roster.role"]);
+    const set = { "roster.name": name, "roster.role": self.role };
+    if (claim && input.session_id) set["roster.session"] = input.session_id;
+    const changed = Object.entries(set).filter(([k, v]) => labels[k] !== v).map(([k, v]) => `${k}=${v}`);
+    if (changed.length) await run("hc", ["label", terminal, ...changed]);
+    await renamePane(terminal, `${name} · ${self.role}`);
+  }
+
+  if (event === "SessionStart" || event === "UserPromptSubmit")
+    process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: event, additionalContext: formatRoster(self, others, user) } }));
+}
+
+main().catch(() => {}).finally(() => { process.exitCode = 0; });
