@@ -12,7 +12,7 @@ export const POOL = [
 ];
 
 const DEFAULT_BRANCHES = new Set(["main", "master"]);
-const APPS = { "claude-code": "Claude Code", codex: "Codex" };
+const APPS = { "claude-code": "Claude Code", codex: "Codex", mcode: "MiniMax Code" };
 const ROLE_MAX = 40;
 
 /** A free name, starting at the address's slot so agents starting together rarely collide. */
@@ -86,10 +86,26 @@ export function codexTerminal(terminals, sessionId, threadName) {
   return titled.length === 1 ? titled[0].address : null;
 }
 
-/** The hook's terminal. Claude Code: HC_TERMINAL_ID. Codex: never that, since its shared hook daemon carries the
- *  HC_TERMINAL_ID of whichever terminal started it (or none); `codexLookup` finds it instead. */
-export function terminalFor(agent, envTerminal, codexLookup) {
-  return agent === "codex" ? codexLookup() : envTerminal ?? null;
+/** The hook's terminal. Claude Code: HC_TERMINAL_ID. Codex and MiniMax: never that. Codex's shared hook daemon
+ *  carries the HC_TERMINAL_ID of whichever terminal started it, and MiniMax passes none; `lookup` finds it instead. */
+export function terminalFor(agent, envTerminal, lookup) {
+  return agent === "codex" || agent === "minimax" ? lookup() : envTerminal ?? null;
+}
+
+/** The terminal whose shell is the nearest of `ancestors` (pids, nearest first), or null. For MiniMax, which runs
+ *  each session's hooks from that session's own process inside its terminal (Codex does not: see codexTerminal). */
+export function terminalFromAncestors(ancestors, terminals) {
+  for (const pid of ancestors) {
+    const hit = terminals.find((t) => t.pid === pid);
+    if (hit) return hit.address;
+  }
+  return null;
+}
+
+/** The session title in MiniMax's terminal title, "<status> | <title> | MCode", or null. */
+export function minimaxTitle(title) {
+  const parts = String(title ?? "").split(" | ");
+  return parts.length >= 3 && parts.at(-1) === "MCode" ? parts.slice(1, -1).join(" | ") : null;
 }
 
 /** Whether this hook call may set the terminal's labels, and whether it claims the terminal for its session.

@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  POOL, pickName, cleanRole, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail, codexTerminal, terminalFor,
+  POOL, pickName, cleanRole, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail, codexTerminal, terminalFor, terminalFromAncestors, minimaxTitle,
 } from "./lib.mjs";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -139,4 +139,26 @@ test("terminalFor ignores HC_TERMINAL_ID for Codex: its daemon carries the termi
   assert.equal(terminalFor("codex", "t11", () => null), null);
   assert.equal(terminalFor("claude", "t9", () => "t25"), "t9");
   assert.equal(terminalFor("claude", undefined, () => "t25"), null);
+});
+
+test("appName knows MiniMax Code", () => {
+  assert.equal(appName("mcode"), "MiniMax Code");
+});
+
+test("terminalFor: MiniMax hooks get no HC_TERMINAL_ID either, so they use the lookup", () => {
+  assert.equal(terminalFor("minimax", undefined, () => "t27"), "t27");
+});
+
+test("terminalFromAncestors finds the terminal whose shell is the nearest ancestor", () => {
+  const terminals = [{ address: "t19", pid: 61748 }, { address: "t27", pid: 8704 }];
+  assert.equal(terminalFromAncestors([1752, 45440, 8704, 50380], terminals), "t27");
+  assert.equal(terminalFromAncestors([1752, 50380], terminals), null);
+  assert.equal(terminalFromAncestors([], terminals), null);
+});
+
+test("minimaxTitle takes the session title out of MiniMax's terminal title", () => {
+  assert.equal(minimaxTitle("Working | Add custom cursor to Garret Godot project | MCode"), "Add custom cursor to Garret Godot project");
+  assert.equal(minimaxTitle("Done | A | B title | MCode"), "A | B title");
+  assert.equal(minimaxTitle("MCode"), null);
+  assert.equal(minimaxTitle("pwsh"), null);
 });
