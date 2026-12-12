@@ -1,1 +1,1 @@
-{ "name": "agent-roster", "version": "0.1.0", "description": "Names herdr-core agents, tells each who else is running, titles their herdr-app panes" }
+{ "name": "agent-roster", "version": "0.1.0", "description": "Names herdr-core agents, tells each who else is running, titles their herdr-app panes", "license": "MIT" }
