@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  POOL, pickName, cleanRole, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail, codexTerminal,
+  POOL, pickName, cleanRole, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail, codexTerminal, terminalFor,
 } from "./lib.mjs";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -132,4 +132,11 @@ test("codexTerminal: the terminal that already holds the session, else the one t
   assert.equal(codexTerminal(terminals, "s-new", "Create attached garret room"), "t11");
   assert.equal(codexTerminal(terminals, "s-new", null), null);
   assert.equal(codexTerminal([...terminals, { address: "t31", title: "List agents and user name | x", session: null }], "s-new", "List agents and user name"), null);
+});
+
+test("terminalFor ignores HC_TERMINAL_ID for Codex: its daemon carries the terminal that started it", () => {
+  assert.equal(terminalFor("codex", "t11", () => "t25"), "t25");
+  assert.equal(terminalFor("codex", "t11", () => null), null);
+  assert.equal(terminalFor("claude", "t9", () => "t25"), "t9");
+  assert.equal(terminalFor("claude", undefined, () => "t25"), null);
 });

@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { pickName, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail, codexTerminal } from "./lib.mjs";
+import { pickName, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail, codexTerminal, terminalFor } from "./lib.mjs";
 
 const SELF_APP = { claude: "Claude Code", codex: "Codex" };
 
@@ -65,11 +65,12 @@ async function main() {
   if (!ls) return;
   const agents = (ls.terminals ?? []).filter((t) => t.state === "live" && appName(t.agent));
   const details = new Map(await Promise.all(agents.map(async (t) => [t.address, await json("hc", ["get", t.address, "--json"])])));
-  // Codex strips HC_TERMINAL_ID (see codexTerminal). Before its session has a thread name, no terminal is known yet.
-  const terminal = process.env.HC_TERMINAL_ID ?? codexTerminal(
+  // Before a Codex session has a thread name, no terminal is known yet.
+  const codexIndexText = agent === "codex" ? await readFile(codexIndex(), "utf8").catch(() => "") : "";
+  const terminal = terminalFor(agent, process.env.HC_TERMINAL_ID, () => codexTerminal(
     agents.filter((t) => t.agent === "codex").map((t) => ({ address: t.address, title: details.get(t.address)?.title,
       session: details.get(t.address)?.labels?.["roster.session"] })),
-    input.session_id, codexTitle(await readFile(codexIndex(), "utf8").catch(() => ""), input.session_id));
+    input.session_id, codexTitle(codexIndexText, input.session_id)));
   if (!terminal) return;
   const me = details.get(terminal) ?? (await json("hc", ["get", terminal, "--json"]));
   if (!me) return;

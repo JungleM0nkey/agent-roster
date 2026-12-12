@@ -75,7 +75,7 @@ export function appName(agent) {
 }
 
 /** A Codex session's terminal. Codex strips HC_TERMINAL_ID and runs hooks from a shared daemon, so the hook can't
- *  ask the environment or its parent processes. The terminal already holding the session wins; else the one whose
+ *  ask the environment or its parent processes (see terminalFor). The terminal already holding the session wins; else the one whose
  *  title Codex set to the session's thread name ("<thread> | <folder>", maybe behind a spinner), if only one is. */
 export function codexTerminal(terminals, sessionId, threadName) {
   const held = terminals.find((t) => t.session && t.session === sessionId);
@@ -84,6 +84,12 @@ export function codexTerminal(terminals, sessionId, threadName) {
   const thread = (title) => String(title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").split(" | ")[0];
   const titled = terminals.filter((t) => thread(t.title) === threadName);
   return titled.length === 1 ? titled[0].address : null;
+}
+
+/** The hook's terminal. Claude Code: HC_TERMINAL_ID. Codex: never that, since its shared hook daemon carries the
+ *  HC_TERMINAL_ID of whichever terminal started it (or none); `codexLookup` finds it instead. */
+export function terminalFor(agent, envTerminal, codexLookup) {
+  return agent === "codex" ? codexLookup() : envTerminal ?? null;
 }
 
 /** Whether this hook call may set the terminal's labels, and whether it claims the terminal for its session.
