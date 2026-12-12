@@ -6,7 +6,7 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { pickName, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail, terminalFromAncestors } from "./lib.mjs";
+import { pickName, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail, codexTerminal } from "./lib.mjs";
 
 const SELF_APP = { claude: "Claude Code", codex: "Codex" };
 
@@ -28,13 +28,14 @@ async function stdin() {
 
 const addressNumber = (a) => Number(String(a).replace(/\D/g, "")) || 0;
 
+const codexIndex = () => join(process.env.CODEX_HOME || join(homedir(), ".codex"), "session_index.jsonl");
+
 const TAIL_BYTES = 4 << 20; // titles recur through a transcript; the end holds the latest one
 
 async function role(agent, input, cwd, existing) {
   let title = null;
   if (agent === "codex" && input.session_id) {
-    const home = process.env.CODEX_HOME || join(homedir(), ".codex");
-    title = codexTitle(await readFile(join(home, "session_index.jsonl"), "utf8").catch(() => ""), input.session_id);
+    title = codexTitle(await readFile(codexIndex(), "utf8").catch(() => ""), input.session_id);
   } else if (input.transcript_path) {
     title = claudeTitle(readTail(input.transcript_path, TAIL_BYTES));
   }
@@ -57,17 +58,18 @@ async function main() {
   const agent = flag > 0 ? process.argv[flag + 1] : "claude";
   const userFlag = process.argv.indexOf("--user");
   const user = userFlag > 0 ? process.argv[userFlag + 1] : process.env.AGENT_ROSTER_USER;
-  // Codex strips HC_TERMINAL_ID; its hook command passes the pids above it in ROSTER_PIDS instead.
-  const ancestors = (process.env.ROSTER_PIDS ?? "").split(",").map(Number).filter(Boolean);
-  if (!event || (!process.env.HC_TERMINAL_ID && !ancestors.length)) return;
+  if (!event || (!process.env.HC_TERMINAL_ID && agent !== "codex")) return;
   const input = { ...JSON.parse(await stdin()), event };
 
   const ls = await json("hc", ["ls", "--json"]);
   if (!ls) return;
   const agents = (ls.terminals ?? []).filter((t) => t.state === "live" && appName(t.agent));
   const details = new Map(await Promise.all(agents.map(async (t) => [t.address, await json("hc", ["get", t.address, "--json"])])));
-  const terminal = process.env.HC_TERMINAL_ID ?? terminalFromAncestors(ancestors,
-    [...details].map(([address, d]) => ({ address, pid: d?.pid, foregroundPid: d?.foreground?.pid })));
+  // Codex strips HC_TERMINAL_ID (see codexTerminal). Before its session has a thread name, no terminal is known yet.
+  const terminal = process.env.HC_TERMINAL_ID ?? codexTerminal(
+    agents.filter((t) => t.agent === "codex").map((t) => ({ address: t.address, title: details.get(t.address)?.title,
+      session: details.get(t.address)?.labels?.["roster.session"] })),
+    input.session_id, codexTitle(await readFile(codexIndex(), "utf8").catch(() => ""), input.session_id));
   if (!terminal) return;
   const me = details.get(terminal) ?? (await json("hc", ["get", terminal, "--json"]));
   if (!me) return;

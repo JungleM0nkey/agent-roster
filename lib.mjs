@@ -74,14 +74,16 @@ export function appName(agent) {
   return APPS[agent] ?? null;
 }
 
-/** The terminal whose shell or program is the nearest of `ancestors` (pids, nearest first), or null.
- *  For agents like Codex that strip HC_TERMINAL_ID from what they run. */
-export function terminalFromAncestors(ancestors, terminals) {
-  for (const pid of ancestors) {
-    const hit = terminals.find((t) => t.pid === pid || t.foregroundPid === pid);
-    if (hit) return hit.address;
-  }
-  return null;
+/** A Codex session's terminal. Codex strips HC_TERMINAL_ID and runs hooks from a shared daemon, so the hook can't
+ *  ask the environment or its parent processes. The terminal already holding the session wins; else the one whose
+ *  title Codex set to the session's thread name ("<thread> | <folder>", maybe behind a spinner), if only one is. */
+export function codexTerminal(terminals, sessionId, threadName) {
+  const held = terminals.find((t) => t.session && t.session === sessionId);
+  if (held) return held.address;
+  if (!threadName) return null;
+  const thread = (title) => String(title ?? "").replace(/^[^\p{L}\p{N}]+/u, "").split(" | ")[0];
+  const titled = terminals.filter((t) => thread(t.title) === threadName);
+  return titled.length === 1 ? titled[0].address : null;
 }
 
 /** Whether this hook call may set the terminal's labels, and whether it claims the terminal for its session.

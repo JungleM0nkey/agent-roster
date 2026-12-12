@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  POOL, pickName, cleanRole, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail, terminalFromAncestors,
+  POOL, pickName, cleanRole, claudeTitle, codexTitle, fallbackRole, appName, shouldWrite, formatRoster, chooseRole, readTail, codexTerminal,
 } from "./lib.mjs";
 import { writeFileSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -121,13 +121,15 @@ test("formatRoster names the user as configured, else 'the user'", () => {
   assert.match(formatRoster(self, [], "a<b>\nc"), /The user is ab c\./);
 });
 
-test("terminalFromAncestors finds the terminal whose shell or program is the nearest ancestor", () => {
+test("codexTerminal: the terminal that already holds the session, else the one titled with its thread name", () => {
   const terminals = [
-    { address: "t9", pid: 100, foregroundPid: 101 },
-    { address: "t1x", pid: 200, foregroundPid: 201 },
+    { address: "t11", title: "⠙ Create attached garret room | dnd-campaign-project", session: "s-old" },
+    { address: "t25", title: "List agents and user name | dnd-campaign-project", session: null },
+    { address: "t30", title: "dnd-campaign-project", session: null },
   ];
-  assert.equal(terminalFromAncestors([555, 201, 200, 9], terminals), "t1x");
-  assert.equal(terminalFromAncestors([555, 200], terminals), "t1x");
-  assert.equal(terminalFromAncestors([555, 9], terminals), null);
-  assert.equal(terminalFromAncestors([], terminals), null);
+  assert.equal(codexTerminal(terminals, "s-old", "Renamed since"), "t11");
+  assert.equal(codexTerminal(terminals, "s-new", "List agents and user name"), "t25");
+  assert.equal(codexTerminal(terminals, "s-new", "Create attached garret room"), "t11");
+  assert.equal(codexTerminal(terminals, "s-new", null), null);
+  assert.equal(codexTerminal([...terminals, { address: "t31", title: "List agents and user name | x", session: null }], "s-new", "List agents and user name"), null);
 });

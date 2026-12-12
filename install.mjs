@@ -31,12 +31,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const at = process.argv.indexOf("--file");
   const file = at > 0 ? process.argv[at + 1] : join(homedir(), ".codex", "hooks.json");
   const script = join(fileURLToPath(new URL(".", import.meta.url)), "roster.mjs");
-  // Codex runs hook commands with `pwsh -NoProfile -Command` and strips HC_TERMINAL_ID, so the command hands the
-  // hook the pids above it (at most 12), from which it finds its terminal.
-  const pids = "$env:ROSTER_PIDS = (& { $p = (Get-Process -Id $PID).Parent; for ($i = 0; $p -and $i -lt 12; $i++) { $p.Id; $p = $p.Parent } }) -join ','; ";
+  // Codex runs hook commands with `pwsh -NoProfile -Command`.
   const u = process.argv.indexOf("--user");
   const user = u > 0 ? ` --user "${process.argv[u + 1].replace(/"/g, "")}"` : "";
-  const command = (event) => `${pids}& "${process.execPath}" "${script}" ${event} --agent codex${user}`;
+  const command = (event) => `& "${process.execPath}" "${script}" ${event} --agent codex${user}`;
   const config = JSON.parse(readFileSync(file, "utf8"));
   const out = process.argv.includes("--uninstall") ? removeHooks(config) : addHooks(config, command);
   writeFileSync(file + ".tmp", JSON.stringify(out, null, 2) + "\n");
